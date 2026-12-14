@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aplikasi Rekap Data Penerima Manfaat & RAB Harian</title>
+  <!-- Tailwind CSS untuk tampilan antarmuka yang modern dan bersih -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome untuk ikon -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- html2pdf.js agar hasil unduhan PDF A4 persis 100% dengan tampilan pratinjau -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    .doc-preview {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #000;
+      background: #fff;
+    }
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .doc-table th, .doc-table td {
+      border: 1px solid #000;
+      padding: 4px 6px;
+    }
+    .doc-table th {
+      background-color: #e2e8f0;
+      font-weight: bold;
+      text-align: center;
+    }
+    .input-cell {
+      width: 100%;
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      font-size: 13px;
+      transition: border-color 0.2s;
+    }
+    .input-cell:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Navbar / Header Aplikasi -->
+  <header class="bg-blue-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="bg-amber-400 text-blue-950 p-2 rounded-lg font-bold text-lg shrink-0">
+          <i class="fa-solid fa-utensils"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold leading-tight truncate">Rekap Penerima Manfaat & RAB Harian</h1>
+          <p class="text-[11px] sm:text-xs text-blue-200 truncate">Sistem Otomatisasi Laporan SPPG (Format A4 Portrait / Landscape)</p>
+        </div>
+      </div>
+
+      <!-- Navigasi Tab (Responsif agar tidak terpotong di kanan) -->
+      <div class="flex items-center gap-1.5 bg-blue-950/60 p-1 rounded-lg shrink-0">
+        <button onclick="switchTab('form')" id="tab-form" class="px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-white text-blue-900 shadow transition whitespace-nowrap">
+          <i class="fa-solid fa-pen-to-square mr-1"></i>Input & Hitung
+        </button>
+        <button onclick="switchTab('preview')" id="tab-preview" class="px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium text-blue-100 hover:bg-blue-800 transition whitespace-nowrap">
+          <i class="fa-solid fa-file-invoice mr-1"></i>Pratinjau & Unduh
+        </button>
+        <button onclick="switchTab('history')" id="tab-history" class="px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium text-blue-100 hover:bg-blue-800 transition whitespace-nowrap">
+          <i class="fa-solid fa-clock-rotate-left mr-1"></i>Riwayat Sheet
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-4 opacity-0">
+    <div id="toast-content" class="flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg text-white font-medium text-sm">
+      <i id="toast-icon" class="fa-solid fa-circle-check text-lg"></i>
+      <span id="toast-msg">Pesan notifikasi</span>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Hapus (Pengganti confirm()) -->
+  <div id="modal-hapus" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4">
+    <div class="bg-white rounded-xl max-w-sm w-full p-5 shadow-2xl border border-slate-200">
+      <div class="flex items-center gap-3 text-rose-600 mb-3">
+        <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+        <h3 class="font-bold text-base text-slate-900">Konfirmasi Hapus Data</h3>
+      </div>
+      <p class="text-xs text-slate-600 mb-4" id="modal-hapus-teks">Apakah Anda yakin ingin menghapus laporan ini dari Google Sheets?</p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="tutupModalHapus()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">Batal</button>
+        <button type="button" id="btn-konfirmasi-hapus" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Konten Utama -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: FORMULIR INPUT DATA & PERHITUNGAN OTOMATIS                     -->
+    <!-- ===================================================================== -->
+    <section id="view-form" class="space-y-6">
+      
+      <!-- Kartu 1: Identitas Satuan Pelayanan, KOP, & Tanda Tangan -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3 mb-4">
+          <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-building-flag text-blue-600"></i>
+            1. Identitas Satuan Pelayanan, KOP & Tanda Tangan
+          </h2>
+          <div class="flex gap-2">
+            <button type="button" onclick="isiContohData(false)" class="px-3 py-1.5 bg-amber-100 text-amber-800 hover:bg-amber-200 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-wand-magic-sparkles"></i>Isi Contoh Otomatis
+            </button>
+            <button type="button" onclick="resetForm()" class="px-3 py-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate-left"></i>Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Judul Utama Laporan</label>
+            <input type="text" id="judulLaporan" class="input-cell font-semibold" value="DATA PENERIMA MANFAAT HARIAN & RAB HARIAN" oninput="hitungOtomatis()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Pelaksanaan (Untuk Kop & TTD)</label>
+            <input type="date" id="tanggalInput" class="input-cell" onchange="updateFormatTanggal()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Teks Tanggal Tampil di Laporan</label>
+            <input type="text" id="tanggalTeks" class="input-cell bg-slate-50" value="Senin, 14 Desember 2026" oninput="hitungOtomatis()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Instansi / SPPG (KOP Baris 1)</label>
+            <input type="text" id="namaSppg" class="input-cell" value="SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) KAMPAR TAMBANG KUALU 2" oninput="hitungOtomatis()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Alamat SPPG (KOP Baris 2)</label>
+            <input type="text" id="alamatSppg" class="input-cell" value="Jl. Bupati Perumahan Griya Pratama Kencana, Desa Kualu Kec. Tambang Kab. Kampar" oninput="hitungOtomatis()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Email & Kode Pos (KOP Baris 3)</label>
+            <input type="text" id="kontakSppg" class="input-cell" value="Email: sppgkualu2@gmail.com || Kode Pos : 28468" oninput="hitungOtomatis()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Penandatangan (Admin SPPG)</label>
+            <input type="text" id="namaKepalaSppg" class="input-cell" value="Munzil Azim, S.Hut" oninput="hitungOtomatis()">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Kota / Tempat Tanda Tangan</label>
+            <input type="text" id="kotaTtd" class="input-cell" value="Kampar" oninput="hitungOtomatis()">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Harga Kecil (Rp)</label>
+              <input type="number" id="hargaKecil" class="input-cell text-right font-semibold text-blue-700" value="8000" oninput="hitungOtomatis()">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Harga Besar (Rp)</label>
+              <input type="number" id="hargaBesar" class="input-cell text-right font-semibold text-emerald-700" value="10000" oninput="hitungOtomatis()">
+            </div>
+          </div>
+
+          <!-- Upload Foto Tanda Tangan Otomatis -->
+          <div class="md:col-span-3 pt-2 border-t border-slate-100">
+            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">
+                  <i class="fa-solid fa-signature text-emerald-600 mr-1"></i>Upload Foto Tanda Tangan Admin SPPG
+                </label>
+                <input type="file" id="uploadTtd" accept="image/*" onchange="handleTtdUpload(event)" class="text-xs text-slate-600 file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+              </div>
+              <div id="ttd-preview-wrap" class="hidden items-center gap-2">
+                <img id="ttd-preview-img" src="" class="h-12 max-w-[100px] object-contain border rounded bg-white p-0.5">
+                <button type="button" onclick="hapusTtd()" class="text-xs text-rose-600 hover:underline font-semibold">Hapus</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kartu 2: Input Rincian Data Penerima Manfaat Per Sekolah / Posyandu -->
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-school text-blue-600"></i>
+              2. Rincian Data Penerima Manfaat Per Sasaran / Sekolah
+            </h2>
+            <p class="text-xs text-slate-500">Masukkan data per sekolah/posyandu/sampel dapur. Rekap jenjang dan perhitungan RAB terhitung otomatis.</p>
+          </div>
+          <button type="button" onclick="tambahBaris()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-plus"></i>Tambah Baris Sasaran
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs uppercase">
+                <th class="border border-slate-300 p-2 w-10 text-center">No</th>
+                <th class="border border-slate-300 p-2 text-left min-w-[220px]">Nama Sekolah / Posyandu / Sampel</th>
+                <th class="border border-slate-300 p-2 text-left min-w-[190px]">Kategori / Jenjang</th>
+                <th class="border border-slate-300 p-2 w-28 text-center bg-blue-50">Porsi Kecil<br><span id="th-label-kecil" class="text-[10px] font-normal text-blue-700">(Rp 8.000)</span></th>
+                <th class="border border-slate-300 p-2 w-28 text-center bg-emerald-50">Porsi Besar<br><span id="th-label-besar" class="text-[10px] font-normal text-emerald-700">(Rp 10.000)</span></th>
+                <th class="border border-slate-300 p-2 w-28 text-center bg-slate-200">Total PM</th>
+                <th class="border border-slate-300 p-2 text-left min-w-[150px]">Keterangan</th>
+                <th class="border border-slate-300 p-2 w-12 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-sekolah">
+              <!-- Baris dinamis dirender lewat JavaScript -->
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-800 text-white font-bold text-sm">
+                <td colspan="3" class="border border-slate-600 p-2.5 text-right">TOTAL KESELURUHAN PENERIMA MANFAAT :</td>
+                <td class="border border-slate-600 p-2.5 text-center text-blue-300" id="foot-kecil">0</td>
+                <td class="border border-slate-600 p-2.5 text-center text-emerald-300" id="foot-besar">0</td>
+                <td class="border border-slate-600 p-2.5 text-center text-amber-300 text-base" id="foot-total">0</td>
+                <td colspan="2" class="border border-slate-600 p-2.5"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Kartu 3: Ringkasan Rekapitulasi Jenjang & Perhitungan RAB Harian -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Rekapitulasi Otomatis Per Jenjang -->
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+          <h3 class="text-base font-bold text-slate-800 border-b pb-3 mb-3 flex items-center gap-2">
+            <i class="fa-solid fa-layer-group text-indigo-600"></i>
+            3. Rekapitulasi Otomatis Per Jenjang / Kelompok
+          </h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-indigo-50 text-indigo-950">
+                  <th class="border border-slate-300 p-2 text-left">Kelompok Penerima Manfaat</th>
+                  <th class="border border-slate-300 p-2 text-center">Porsi Kecil</th>
+                  <th class="border border-slate-300 p-2 text-center">Porsi Besar</th>
+                  <th class="border border-slate-300 p-2 text-center">Total PM</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-rekap-jenjang">
+                <!-- Diisi otomatis -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Perhitungan Otomatis RAB Harian -->
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-800 border-b pb-3 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-calculator text-emerald-600"></i>
+              4. Perhitungan RAB Harian Otomatis
+            </h3>
+            <table class="w-full text-xs border-collapse mb-4">
+              <thead>
+                <tr class="bg-emerald-50 text-emerald-950">
+                  <th class="border border-slate-300 p-2 text-left">Uraian Kategori Porsi</th>
+                  <th class="border border-slate-300 p-2 text-center">Volume</th>
+                  <th class="border border-slate-300 p-2 text-center">Harga Satuan</th>
+                  <th class="border border-slate-300 p-2 text-center">Jumlah Biaya</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="border border-slate-300 p-2 font-medium">Porsi Kecil (PAUD/TK, SD Kls 1-3, Balita, Sampel Dapur)</td>
+                  <td class="border border-slate-300 p-2 text-center font-semibold" id="rab-vol-kecil">0</td>
+                  <td class="border border-slate-300 p-2 text-center" id="rab-hrg-kecil">Rp 8.000</td>
+                  <td class="border border-slate-300 p-2 text-center font-bold text-blue-700" id="rab-tot-kecil">Rp 0</td>
+                </tr>
+                <tr>
+                  <td class="border border-slate-300 p-2 font-medium">Porsi Besar (SD Kls 4-6, SMP, SMA, Bumil/Busui, Sampel Dapur)</td>
+                  <td class="border border-slate-300 p-2 text-center font-semibold" id="rab-vol-besar">0</td>
+                  <td class="border border-slate-300 p-2 text-center" id="rab-hrg-besar">Rp 10.000</td>
+                  <td class="border border-slate-300 p-2 text-center font-bold text-emerald-700" id="rab-tot-besar">Rp 0</td>
+                </tr>
+                <tr class="bg-emerald-900 text-white font-bold text-sm">
+                  <td class="border border-emerald-700 p-2.5">TOTAL RAB HARIAN</td>
+                  <td class="border border-emerald-700 p-2.5 text-center" id="rab-vol-total">0</td>
+                  <td class="border border-emerald-700 p-2.5 text-center">-</td>
+                  <td class="border border-emerald-700 p-2.5 text-center text-amber-300" id="rab-grand-total">Rp 0</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs">
+              <span class="font-bold text-amber-900">Terbilang:</span>
+              <span id="rab-terbilang" class="italic font-semibold text-slate-800">Nol Rupiah</span>
+            </div>
+          </div>
+
+          <!-- Tombol Aksi Utama -->
+          <div class="mt-5 pt-4 border-t flex flex-wrap items-center justify-end gap-3">
+            <button type="button" onclick="simpanKeDatabase()" id="btn-simpan" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i>Simpan ke Google Sheets
+            </button>
+            <button type="button" onclick="switchTab('preview')" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow transition flex items-center gap-2">
+              <i class="fa-solid fa-eye"></i>Lihat Rekap & Unduh Laporan
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: PRATINJAU DOKUMEN A4 (PORTRAIT / LANDSCAPE) & EKSPOR           -->
+    <!-- ===================================================================== -->
+    <section id="view-preview" class="hidden space-y-5">
+      
+      <!-- Toolbar Ekspor Dokumen -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 id="preview-heading" class="text-base font-bold text-slate-800">Pratinjau Format Laporan (Kertas A4 Portrait)</h2>
+          <p class="text-xs text-slate-500">Pilih orientasi kertas di bawah ini sebelum mencetak atau mengunduh ke PDF, Excel, dan Word.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-300">
+            <button type="button" onclick="setOrientasiKertas('portrait')" id="btn-orient-portrait" class="px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white shadow-sm transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file"></i>A4 Portrait
+            </button>
+            <button type="button" onclick="setOrientasiKertas('landscape')" id="btn-orient-landscape" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-lines fa-rotate-90"></i>A4 Landscape
+            </button>
+          </div>
+
+          <button type="button" onclick="downloadPDF()" id="btn-pdf" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <i class="fa-solid fa-file-pdf"></i><span id="label-btn-pdf">Unduh PDF (A4 Portrait)</span>
+          </button>
+          <button type="button" onclick="downloadExcel()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <i class="fa-solid fa-file-excel"></i>Unduh Excel (.xls)
+          </button>
+          <button type="button" onclick="downloadWord()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm transition flex items-center gap-2">
+            <i class="fa-solid fa-file-word"></i>Unduh Word (.doc)
+          </button>
+        </div>
+      </div>
+
+      <!-- Area Kertas A4 -->
+      <div class="bg-slate-300 p-4 md:p-8 rounded-xl overflow-x-auto flex justify-center">
+        <div id="printable-area" class="doc-preview shadow-xl p-5 w-[720px] bg-white transition-all duration-200 box-border">
+          <!-- Konten HTML dokumen dirender dinamis di sini -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: RIWAYAT DATA DARI GOOGLE SHEETS                                -->
+    <!-- ===================================================================== -->
+    <section id="view-history" class="hidden space-y-4">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">Riwayat Laporan Tersimpan di Google Sheets</h2>
+            <p class="text-xs text-slate-500">Klik tombol "Muat Data" untuk membuka kembali laporan lama dan mengedit/mengunduhnya.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="text" id="filter-riwayat" placeholder="Cari tanggal / ID..." oninput="renderTabelRiwayat()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-blue-600">
+            <button type="button" onclick="muatRiwayat()" class="px-3.5 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-rotate"></i>Refresh Data
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs uppercase">
+                <th class="border border-slate-300 p-2.5 text-left">ID Laporan</th>
+                <th class="border border-slate-300 p-2.5 text-left">Waktu Input</th>
+                <th class="border border-slate-300 p-2.5 text-left">Tanggal Pelaksanaan</th>
+                <th class="border border-slate-300 p-2.5 text-left">Nama SPPG</th>
+                <th class="border border-slate-300 p-2.5 text-right">Total PM</th>
+                <th class="border border-slate-300 p-2.5 text-right">Total RAB</th>
+                <th class="border border-slate-300 p-2.5 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-history">
+              <tr>
+                <td colspan="7" class="border border-slate-300 p-6 text-center text-slate-500">
+                  Klik "Refresh Data" untuk memuat riwayat dari Google Spreadsheet.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const KATEGORI_LIST = [
+      { id: 'PAUD_TK', label: 'PAUD / TK / RA', defaultTipe: 'kecil' },
+      { id: 'SD_1_3', label: 'SD / MI (Kelas 1 - 3)', defaultTipe: 'kecil' },
+      { id: 'SD_4_6', label: 'SD / MI (Kelas 4 - 6)', defaultTipe: 'besar' },
+      { id: 'SMP', label: 'SMP / MTs', defaultTipe: 'besar' },
+      { id: 'SMA', label: 'SMA / SMK / MA', defaultTipe: 'besar' },
+      { id: 'BALITA', label: 'Balita (Posyandu)', defaultTipe: 'kecil' },
+      { id: 'BUMIL_BUSUI', label: 'Ibu Hamil & Ibu Menyusui', defaultTipe: 'besar' },
+      { id: 'SAMPEL_DAPUR', label: 'Sampel Dapur', defaultTipe: 'sampel' }
+    ];
+
+    let daftarSekolah = [];
+    let hasilKalkulasi = {};
+    let ttdBase64 = '';
+    let orientasiKertas = 'portrait';
+    let cacheRiwayat = [];
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const today = new Date().toISOString().split('T')[0];
+      const tglInput = document.getElementById('tanggalInput');
+      if (tglInput) {
+        tglInput.value = today;
+        updateFormatTanggal();
+      }
+      isiContohData(true);
+    });
+
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function switchTab(tabName) {
+      ['form', 'preview', 'history'].forEach(t => {
+        document.getElementById('view-' + t).classList.add('hidden');
+        const btn = document.getElementById('tab-' + t);
+        btn.className = 'px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium text-blue-100 hover:bg-blue-800 transition whitespace-nowrap';
+      });
+      document.getElementById('view-' + tabName).classList.remove('hidden');
+      document.getElementById('tab-' + tabName).className = 'px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium bg-white text-blue-900 shadow transition whitespace-nowrap';
+
+      if (tabName === 'preview') {
+        hitungOtomatis();
+        renderDokumenCetak();
+      } else if (tabName === 'history') {
+        muatRiwayat();
+      }
+    }
+
+    function setOrientasiKertas(mode) {
+      orientasiKertas = mode;
+      const btnPortrait = document.getElementById('btn-orient-portrait');
+      const btnLandscape = document.getElementById('btn-orient-landscape');
+      const area = document.getElementById('printable-area');
+      const heading = document.getElementById('preview-heading');
+      const labelPdf = document.getElementById('label-btn-pdf');
+
+      if (mode === 'portrait') {
+        btnPortrait.className = 'px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white shadow-sm transition flex items-center gap-1.5';
+        btnLandscape.className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition flex items-center gap-1.5';
+        area.classList.remove('w-[1040px]');
+        area.classList.add('w-[720px]');
+        heading.textContent = 'Pratinjau Format Laporan (Kertas A4 Portrait - Fit 1 Halaman)';
+        labelPdf.textContent = 'Unduh PDF (A4 Portrait)';
+      } else {
+        btnLandscape.className = 'px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 text-white shadow-sm transition flex items-center gap-1.5';
+        btnPortrait.className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-200 transition flex items-center gap-1.5';
+        area.classList.remove('w-[720px]');
+        area.classList.add('w-[1040px]');
+        heading.textContent = 'Pratinjau Format Laporan (Kertas A4 Landscape - Fit 1 Halaman)';
+        labelPdf.textContent = 'Unduh PDF (A4 Landscape)';
+      }
+      renderDokumenCetak();
+    }
+
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      const content = document.getElementById('toast-content');
+      const icon = document.getElementById('toast-icon');
+      const text = document.getElementById('toast-msg');
+
+      content.className = 'flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg text-white font-medium text-sm ';
+      if (type === 'success') {
+        content.className += 'bg-emerald-600';
+        icon.className = 'fa-solid fa-circle-check text-lg';
+      } else if (type === 'error') {
+        content.className += 'bg-rose-600';
+        icon.className = 'fa-solid fa-circle-exclamation text-lg';
+      } else {
+        content.className += 'bg-blue-600';
+        icon.className = 'fa-solid fa-circle-info text-lg';
+      }
+
+      text.textContent = msg;
+      toast.classList.remove('hidden', 'translate-y-4', 'opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-4', 'opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 3200);
+    }
+
+    // Kompresi gambar TTD agar ringan disimpan di Google Sheets maupun PDF
+    function handleTtdUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const maxW = 320;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          ttdBase64 = canvas.toDataURL('image/png');
+          document.getElementById('ttd-preview-img').src = ttdBase64;
+          const wrap = document.getElementById('ttd-preview-wrap');
+          wrap.classList.remove('hidden');
+          wrap.classList.add('flex');
+          hitungOtomatis();
+          showToast('Foto tanda tangan berhasil dipasang!', 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function hapusTtd() {
+      ttdBase64 = '';
+      document.getElementById('uploadTtd').value = '';
+      const wrap = document.getElementById('ttd-preview-wrap');
+      wrap.classList.add('hidden');
+      wrap.classList.remove('flex');
+      hitungOtomatis();
+      showToast('Foto tanda tangan dihapus.', 'info');
+    }
+
+    function updateFormatTanggal() {
+      const val = document.getElementById('tanggalInput').value;
+      if (!val) return;
+      const dateObj = new Date(val + 'T00:00:00');
+      const opsi = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+      document.getElementById('tanggalTeks').value = dateObj.toLocaleDateString('id-ID', opsi);
+      hitungOtomatis();
+    }
+
+    function isiContohData(silent = false) {
+      document.getElementById('judulLaporan').value = 'DATA PENERIMA MANFAAT HARIAN & RAB HARIAN';
+      document.getElementById('namaSppg').value = 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) KAMPAR TAMBANG KUALU 2';
+      document.getElementById('alamatSppg').value = 'Jl. Bupati Perumahan Griya Pratama Kencana, Desa Kualu Kec. Tambang Kab. Kampar';
+      document.getElementById('kontakSppg').value = 'Email: sppgkualu2@gmail.com || Kode Pos : 28468';
+      document.getElementById('namaKepalaSppg').value = 'Munzil Azim, S.Hut';
+      document.getElementById('kotaTtd').value = 'Kampar';
+      document.getElementById('hargaKecil').value = 8000;
+      document.getElementById('hargaBesar').value = 10000;
+
+      daftarSekolah = [
+        { nama: 'KB NURUSSALAM', kategori: 'PAUD_TK', kecil: 23, besar: 3, ket: 'Hadir semua' },
+        { nama: 'RA AL KHAIRAT', kategori: 'PAUD_TK', kecil: 44, besar: 5, ket: 'Hadir semua' },
+        { nama: 'RA TAHFIDZ AHLUL QUR\'AN', kategori: 'PAUD_TK', kecil: 25, besar: 6, ket: 'Hadir semua' },
+        { nama: 'RA BAITII JANNATII', kategori: 'PAUD_TK', kecil: 38, besar: 3, ket: 'Hadir semua' },
+        { nama: 'TK IT AL AMIN', kategori: 'PAUD_TK', kecil: 36, besar: 4, ket: 'Hadir semua' },
+        { nama: 'UPT SDN 034 TARAI BANGUN (Kelas 1-3)', kategori: 'SD_1_3', kecil: 102, besar: 1, ket: 'Porsi kecil' },
+        { nama: 'UPT SDN 034 TARAI BANGUN (Kelas 4-6, GURU & TENDIK)', kategori: 'SD_4_6', kecil: 0, besar: 302, ket: 'Porsi besar' },
+        { nama: 'SMP Negeri 1 Tambang', kategori: 'SMP', kecil: 0, besar: 267, ket: 'Porsi besar' },
+        { nama: 'SMA Negeri 1 Tambang', kategori: 'SMA', kecil: 0, besar: 70, ket: 'Porsi besar' },
+        { nama: 'Posyandu Balita', kategori: 'BALITA', kecil: 290, besar: 0, ket: 'Distribusi kader' },
+        { nama: 'Posyandu Ibu Hamil & Menyusui', kategori: 'BUMIL_BUSUI', kecil: 0, besar: 127, ket: 'Distribusi kader' },
+        { nama: 'Sampel Dapur SPPG', kategori: 'SAMPEL_DAPUR', kecil: 1, besar: 1, ket: 'Sampel uji organoleptik' }
+      ];
+
+      renderTabelSekolah();
+      hitungOtomatis();
+      if (!silent) showToast('Contoh data otomatis berhasil dimuat!', 'info');
+    }
+
+    function resetForm() {
+      daftarSekolah = [{ nama: '', kategori: 'PAUD_TK', kecil: 0, besar: 0, ket: '' }];
+      renderTabelSekolah();
+      hitungOtomatis();
+      showToast('Formulir telah dikosongkan.', 'info');
+    }
+
+    function tambahBaris() {
+      daftarSekolah.push({ nama: '', kategori: 'SD_1_3', kecil: 0, besar: 0, ket: '' });
+      renderTabelSekolah();
+      hitungOtomatis();
+    }
+
+    function hapusBaris(index) {
+      if (daftarSekolah.length <= 1) {
+        showToast('Minimal harus ada 1 baris data sasaran.', 'error');
+        return;
+      }
+      daftarSekolah.splice(index, 1);
+      renderTabelSekolah();
+      hitungOtomatis();
+    }
+
+    function ubahBaris(index, field, value) {
+      if (field === 'kecil' || field === 'besar') {
+        daftarSekolah[index][field] = Math.max(0, parseInt(value) || 0);
+        const totEl = document.getElementById('row-total-' + index);
+        if (totEl) {
+          totEl.textContent = formatAngka((daftarSekolah[index].kecil || 0) + (daftarSekolah[index].besar || 0));
+        }
+        hitungOtomatis();
+        return;
+      }
+
+      daftarSekolah[index][field] = value;
+      if (field === 'kategori' && value === 'SAMPEL_DAPUR') {
+        if (!daftarSekolah[index].nama) daftarSekolah[index].nama = 'Sampel Dapur SPPG';
+        if (daftarSekolah[index].kecil === 0 && daftarSekolah[index].besar === 0) {
+          daftarSekolah[index].kecil = 1;
+          daftarSekolah[index].besar = 1;
+        }
+        if (!daftarSekolah[index].ket) daftarSekolah[index].ket = 'Sampel uji organoleptik';
+      }
+      renderTabelSekolah();
+      hitungOtomatis();
+    }
+
+    function renderTabelSekolah() {
+      const tbody = document.getElementById('tbody-sekolah');
+      tbody.innerHTML = '';
+
+      daftarSekolah.forEach((item, idx) => {
+        const totalBaris = (parseInt(item.kecil) || 0) + (parseInt(item.besar) || 0);
+        const optionsHtml = KATEGORI_LIST.map(k =>
+          `<option value="${k.id}" ${item.kategori === k.id ? 'selected' : ''}>${k.label}</option>`
+        ).join('');
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        tr.innerHTML = `
+          <td class="border border-slate-300 p-1.5 text-center font-semibold text-slate-600">${idx + 1}</td>
+          <td class="border border-slate-300 p-1.5">
+            <input type="text" class="input-cell" placeholder="Nama Sekolah / Posyandu / Sampel" value="${escapeAttr(item.nama)}" onchange="ubahBaris(${idx}, 'nama', this.value)">
+          </td>
+          <td class="border border-slate-300 p-1.5">
+            <select class="input-cell bg-white" onchange="ubahBaris(${idx}, 'kategori', this.value)">
+              ${optionsHtml}
+            </select>
+          </td>
+          <td class="border border-slate-300 p-1.5 bg-blue-50/30">
+            <input type="number" min="0" class="input-cell text-center font-semibold text-blue-700" value="${item.kecil}" oninput="ubahBaris(${idx}, 'kecil', this.value)">
+          </td>
+          <td class="border border-slate-300 p-1.5 bg-emerald-50/30">
+            <input type="number" min="0" class="input-cell text-center font-semibold text-emerald-700" value="${item.besar}" oninput="ubahBaris(${idx}, 'besar', this.value)">
+          </td>
+          <td id="row-total-${idx}" class="border border-slate-300 p-1.5 text-center font-bold bg-slate-100 text-slate-800">
+            ${formatAngka(totalBaris)}
+          </td>
+          <td class="border border-slate-300 p-1.5">
+            <input type="text" class="input-cell" placeholder="Keterangan" value="${escapeAttr(item.ket)}" onchange="ubahBaris(${idx}, 'ket', this.value)">
+          </td>
+          <td class="border border-slate-300 p-1.5 text-center">
+            <button type="button" onclick="hapusBaris(${idx})" class="text-rose-500 hover:text-rose-700 p-1.5 rounded hover:bg-rose-50 transition" title="Hapus Baris">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function hitungOtomatis() {
+      const hargaKecil = parseFloat(document.getElementById('hargaKecil').value) || 0;
+      const hargaBesar = parseFloat(document.getElementById('hargaBesar').value) || 0;
+
+      // Sinkronkan label harga di header tabel
+      document.getElementById('th-label-kecil').textContent = `(${formatRupiah(hargaKecil)})`;
+      document.getElementById('th-label-besar').textContent = `(${formatRupiah(hargaBesar)})`;
+
+      let totalKecil = 0;
+      let totalBesar = 0;
+
+      const rekapPerKategori = {};
+      KATEGORI_LIST.forEach(k => {
+        rekapPerKategori[k.id] = { label: k.label, kecil: 0, besar: 0, total: 0 };
+      });
+
+      daftarSekolah.forEach(item => {
+        const k = parseInt(item.kecil) || 0;
+        const b = parseInt(item.besar) || 0;
+        totalKecil += k;
+        totalBesar += b;
+
+        if (rekapPerKategori[item.kategori]) {
+          rekapPerKategori[item.kategori].kecil += k;
+          rekapPerKategori[item.kategori].besar += b;
+          rekapPerKategori[item.kategori].total += (k + b);
+        }
+      });
+
+      const totalSemua = totalKecil + totalBesar;
+      const totalRabKecil = totalKecil * hargaKecil;
+      const totalRabBesar = totalBesar * hargaBesar;
+      const grandTotalRab = totalRabKecil + totalRabBesar;
+      const teksTerbilang = terbilang(grandTotalRab) + ' Rupiah';
+
+      document.getElementById('foot-kecil').textContent = formatAngka(totalKecil);
+      document.getElementById('foot-besar').textContent = formatAngka(totalBesar);
+      document.getElementById('foot-total').textContent = formatAngka(totalSemua);
+
+      const tbodyRekap = document.getElementById('tbody-rekap-jenjang');
+      tbodyRekap.innerHTML = '';
+      KATEGORI_LIST.forEach(k => {
+        const r = rekapPerKategori[k.id];
+        tbodyRekap.innerHTML += `
+          <tr>
+            <td class="border border-slate-300 p-2 font-medium">${escapeHtml(r.label)}</td>
+            <td class="border border-slate-300 p-2 text-center">${formatAngka(r.kecil)}</td>
+            <td class="border border-slate-300 p-2 text-center">${formatAngka(r.besar)}</td>
+            <td class="border border-slate-300 p-2 text-center font-bold bg-slate-50">${formatAngka(r.total)}</td>
+          </tr>
+        `;
+      });
+      tbodyRekap.innerHTML += `
+        <tr class="bg-slate-800 text-white font-bold">
+          <td class="border border-slate-600 p-2">TOTAL REKAPITULASI</td>
+          <td class="border border-slate-600 p-2 text-center">${formatAngka(totalKecil)}</td>
+          <td class="border border-slate-600 p-2 text-center">${formatAngka(totalBesar)}</td>
+          <td class="border border-slate-600 p-2 text-center">${formatAngka(totalSemua)}</td>
+        </tr>
+      `;
+
+      document.getElementById('rab-vol-kecil').textContent = formatAngka(totalKecil);
+      document.getElementById('rab-hrg-kecil').textContent = formatRupiah(hargaKecil);
+      document.getElementById('rab-tot-kecil').textContent = formatRupiah(totalRabKecil);
+
+      document.getElementById('rab-vol-besar').textContent = formatAngka(totalBesar);
+      document.getElementById('rab-hrg-besar').textContent = formatRupiah(hargaBesar);
+      document.getElementById('rab-tot-besar').textContent = formatRupiah(totalRabBesar);
+
+      document.getElementById('rab-vol-total').textContent = formatAngka(totalSemua);
+      document.getElementById('rab-grand-total').textContent = formatRupiah(grandTotalRab);
+      document.getElementById('rab-terbilang').textContent = teksTerbilang;
+
+      hasilKalkulasi = {
+        judulLaporan: document.getElementById('judulLaporan').value,
+        tanggalInput: document.getElementById('tanggalInput').value,
+        tanggalTeks: document.getElementById('tanggalTeks').value,
+        namaSppg: document.getElementById('namaSppg').value,
+        alamatSppg: document.getElementById('alamatSppg').value,
+        kontakSppg: document.getElementById('kontakSppg').value,
+        namaKepalaSppg: document.getElementById('namaKepalaSppg').value,
+        kotaTtd: document.getElementById('kotaTtd').value,
+        ttdBase64: ttdBase64,
+        daftarSekolah: daftarSekolah,
+        rekapPerKategori: rekapPerKategori,
+        rekap: { totalKecil, totalBesar, totalSemua },
+        rab: { hargaKecil, hargaBesar, totalRabKecil, totalRabBesar, grandTotalRab, terbilang: teksTerbilang }
+      };
+
+      if (!document.getElementById('view-preview').classList.contains('hidden')) {
+        renderDokumenCetak();
+      }
+    }
+
+    function renderDokumenCetak() {
+      const d = hasilKalkulasi;
+      const isPortrait = orientasiKertas === 'portrait';
+      const mapKategoriLabel = {};
+      KATEGORI_LIST.forEach(k => { mapKategoriLabel[k.id] = k.label; });
+
+      const padCell  = isPortrait ? '2px 4px' : '2.5px 5px';
+      const fontCell = isPortrait ? '7.5pt' : '8pt';
+      const tdCenter = `border: 1px solid #000000; padding: ${padCell}; text-align: center; vertical-align: middle; font-size: ${fontCell};`;
+      const tdLeft   = `border: 1px solid #000000; padding: ${padCell}; text-align: left; vertical-align: middle; font-size: ${fontCell};`;
+      const thStyle  = `border: 1px solid #000000; padding: ${padCell}; text-align: center; vertical-align: middle; background-color: #d9e1f2; font-weight: bold; font-size: ${fontCell};`;
+      const tfCenter = `border: 1px solid #000000; padding: ${padCell}; text-align: center; vertical-align: middle; background-color: #d9e1f2; font-weight: bold; font-size: ${fontCell};`;
+      const tfRight  = `border: 1px solid #000000; padding: ${padCell}; text-align: right; vertical-align: middle; background-color: #d9e1f2; font-weight: bold; font-size: ${fontCell};`;
+
+      let rowsSekolahHtml = '';
+      d.daftarSekolah.forEach((item, idx) => {
+        const k = parseInt(item.kecil) || 0;
+        const b = parseInt(item.besar) || 0;
+        const tot = k + b;
+        rowsSekolahHtml += `
+          <tr>
+            <td style="${tdCenter}">${idx + 1}</td>
+            <td style="${tdLeft}">${escapeHtml(item.nama || '-')}</td>
+            <td style="${tdCenter}">${escapeHtml(mapKategoriLabel[item.kategori] || item.kategori)}</td>
+            <td style="${tdCenter}">${k > 0 ? formatAngka(k) : '-'}</td>
+            <td style="${tdCenter}">${b > 0 ? formatAngka(b) : '-'}</td>
+            <td style="${tdCenter} font-weight: bold;">${formatAngka(tot)}</td>
+            <td style="${tdLeft}">${escapeHtml(item.ket || '')}</td>
+          </tr>
+        `;
+      });
+
+      let rowsRekapHtml = '';
+      KATEGORI_LIST.forEach((k, idx) => {
+        const r = d.rekapPerKategori[k.id] || { label: k.label, kecil: 0, besar: 0, total: 0 };
+        rowsRekapHtml += `
+          <tr>
+            <td style="${tdCenter}">${idx + 1}</td>
+            <td style="${tdLeft}">${escapeHtml(r.label)}</td>
+            <td style="${tdCenter}">${r.kecil > 0 ? formatAngka(r.kecil) : '-'}</td>
+            <td style="${tdCenter}">${r.besar > 0 ? formatAngka(r.besar) : '-'}</td>
+            <td style="${tdCenter} font-weight: bold;">${formatAngka(r.total)}</td>
+          </tr>
+        `;
+      });
+
+      const tglTtd = (d.tanggalTeks && d.tanggalTeks.includes(','))
+        ? d.tanggalTeks.split(',')[1].trim()
+        : (d.tanggalTeks || '');
+
+      const kopHtml = `
+        <div style="text-align: center; margin-bottom: 4px; font-family: 'Times New Roman', Times, serif; color: #000000;">
+          <div style="font-size: ${isPortrait ? '10.5pt' : '12.5pt'}; font-weight: bold; text-transform: uppercase; letter-spacing: 0.1px; line-height: 1.15;">
+            ${escapeHtml(d.namaSppg || 'SATUAN PELAYANAN PEMENUHAN GIZI (SPPG) KAMPAR TAMBANG KUALU 2')}
+          </div>
+          <div style="font-size: ${isPortrait ? '8.5pt' : '9.5pt'}; font-weight: bold; margin-top: 1.5px; line-height: 1.15;">
+            ${escapeHtml(d.alamatSppg || 'Jl. Bupati Perumahan Griya Pratama Kencana, Desa Kualu Kec. Tambang Kab. Kampar')}
+          </div>
+          <div style="font-size: ${isPortrait ? '8pt' : '9pt'}; font-weight: bold; margin-top: 1.5px; line-height: 1.15;">
+            ${escapeHtml(d.kontakSppg || 'Email: sppgkualu2@gmail.com || Kode Pos : 28468')}
+          </div>
+          <div style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; height: 2px; margin-top: 3px;"></div>
+        </div>
+
+        <div style="text-align: center; font-size: ${isPortrait ? '9.5pt' : '10.5pt'}; font-weight: bold; text-transform: uppercase; margin-bottom: 4px; text-decoration: underline;">
+          ${escapeHtml(d.judulLaporan)}
+        </div>
+      `;
+
+      const ttdImageHtml = d.ttdBase64
+        ? `<div style="height: 38px; text-align: center; margin: 1px 0;">
+             <img src="${d.ttdBase64}" style="height: 36px; width: auto; max-width: 120px; object-fit: contain; display: inline-block;" />
+           </div>`
+        : `<div style="height: 32px;"></div>`;
+
+      const blokTabelB = `
+        <div style="page-break-inside: avoid; break-inside: avoid;">
+          <div style="font-weight: bold; font-size: 7.5pt; margin-bottom: 2px;">B. REKAPITULASI BERDASARKAN JENJANG</div>
+          <table class="doc-table" style="width: 100%; border-collapse: collapse; border: 1px solid #000000; font-size: ${fontCell};">
+            <thead>
+              <tr>
+                <th style="${thStyle} width: 7%;">NO</th>
+                <th style="${thStyle} width: 48%;">KATEGORI SASARAN</th>
+                <th style="${thStyle} width: 14%;">KECIL</th>
+                <th style="${thStyle} width: 14%;">BESAR</th>
+                <th style="${thStyle} width: 17%;">JUMLAH</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsRekapHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" style="${tfRight}">TOTAL REKAP</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalKecil)}</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalBesar)}</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalSemua)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      `;
+
+      const blokTabelC = `
+        <div style="page-break-inside: avoid; break-inside: avoid;">
+          <div style="font-weight: bold; font-size: 7.5pt; margin-bottom: 2px;">C. PERHITUNGAN RENCANA ANGGARAN BIAYA (RAB) HARIAN</div>
+          <table class="doc-table" style="width: 100%; border-collapse: collapse; border: 1px solid #000000; font-size: ${fontCell};">
+            <thead>
+              <tr>
+                <th style="${thStyle} width: 7%;">NO</th>
+                <th style="${thStyle} width: 43%;">URAIAN KATEGORI PORSI</th>
+                <th style="${thStyle} width: 14%;">VOLUME</th>
+                <th style="${thStyle} width: 16%;">HARGA SATUAN</th>
+                <th style="${thStyle} width: 20%;">JUMLAH BIAYA</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="${tdCenter}">1</td>
+                <td style="${tdLeft}">Porsi Kecil (PAUD/TK, SD Kls 1-3, Balita, Sampel Dapur)</td>
+                <td style="${tdCenter}">${formatAngka(d.rekap.totalKecil)}</td>
+                <td style="${tdCenter}">${formatRupiah(d.rab.hargaKecil)}</td>
+                <td style="${tdCenter} font-weight: bold;">${formatRupiah(d.rab.totalRabKecil)}</td>
+              </tr>
+              <tr>
+                <td style="${tdCenter}">2</td>
+                <td style="${tdLeft}">Porsi Besar (SD Kls 4-6, SMP, SMA, Bumil/Busui, Sampel Dapur)</td>
+                <td style="${tdCenter}">${formatAngka(d.rekap.totalBesar)}</td>
+                <td style="${tdCenter}">${formatRupiah(d.rab.hargaBesar)}</td>
+                <td style="${tdCenter} font-weight: bold;">${formatRupiah(d.rab.totalRabBesar)}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" style="${tfRight}">TOTAL ANGGARAN RAB HARIAN</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalSemua)}</td>
+                <td style="${tfCenter}">-</td>
+                <td style="${tfCenter} font-size: 8pt;">${formatRupiah(d.rab.grandTotalRab)}</td>
+              </tr>
+              <tr>
+                <td colspan="5" style="border: 1px solid #000000; background-color: #f8fafc; padding: 2.5px 5px; font-style: italic; text-align: left; font-size: ${fontCell};">
+                  <strong>Terbilang:</strong> ${escapeHtml(d.rab.terbilang)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+
+          <table class="no-border" style="width: 100%; margin-top: 5px; border: none;">
+            <tr>
+              <td style="border: none; width: ${isPortrait ? '52%' : '35%'};"></td>
+              <td style="border: none; width: ${isPortrait ? '48%' : '65%'}; text-align: center; font-size: 7.5pt; line-height: 1.2;">
+                <div>${escapeHtml(d.kotaTtd || 'Kampar')}, ${escapeHtml(tglTtd)}</div>
+                <div style="font-weight: bold; margin-top: 1px;">Admin SPPG Kampar Tambang Kualu 2,</div>
+                ${ttdImageHtml}
+                <div style="font-weight: bold; text-decoration: underline;">${escapeHtml(d.namaKepalaSppg || '( ........................................ )')}</div>
+              </td>
+            </tr>
+          </table>
+        </div>
+      `;
+
+      const layoutBagianBC = isPortrait
+        ? `
+          <div style="margin-bottom: 6px;">${blokTabelB}</div>
+          <div>${blokTabelC}</div>
+        `
+        : `
+          <table class="no-border" style="width: 100%; border: none; margin-bottom: 4px;">
+            <tr style="vertical-align: top;">
+              <td style="border: none; width: 45%; padding-right: 8px; vertical-align: top;">${blokTabelB}</td>
+              <td style="border: none; width: 55%; padding-left: 4px; vertical-align: top;">${blokTabelC}</td>
+            </tr>
+          </table>
+        `;
+
+      const htmlDoc = `
+        <div style="width: 100%; box-sizing: border-box;">
+          ${kopHtml}
+
+          <table class="no-border" style="width: 100%; margin-bottom: 3px; font-size: 7.5pt; border: none;">
+            <tr>
+              <td style="border: none; width: 85px; font-weight: bold; padding: 1px 0;">Hari / Tanggal</td>
+              <td style="border: none; width: 10px; padding: 1px 0;">:</td>
+              <td style="border: none; font-weight: bold; padding: 1px 0;">${escapeHtml(d.tanggalTeks)}</td>
+            </tr>
+          </table>
+
+          <div style="font-weight: bold; font-size: 7.5pt; margin-bottom: 2px;">A. RINCIAN DATA PENERIMA MANFAAT HARIAN</div>
+          <table class="doc-table" style="width: 100%; border-collapse: collapse; margin-bottom: 6px; border: 1px solid #000000; font-size: ${fontCell};">
+            <thead>
+              <tr>
+                <th rowspan="2" style="${thStyle} width: 5%;">NO</th>
+                <th rowspan="2" style="${thStyle} width: 31%;">NAMA SEKOLAH / SASARAN POSYANDU</th>
+                <th rowspan="2" style="${thStyle} width: 20%;">JENJANG / KATEGORI</th>
+                <th colspan="2" style="${thStyle} width: 18%;">JUMLAH PORSI</th>
+                <th rowspan="2" style="${thStyle} width: 11%;">TOTAL PENERIMA MANFAAT</th>
+                <th rowspan="2" style="${thStyle} width: 15%;">KETERANGAN</th>
+              </tr>
+              <tr>
+                <th style="${thStyle} width: 9%;">PORSI KECIL</th>
+                <th style="${thStyle} width: 9%;">PORSI BESAR</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsSekolahHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3" style="${tfRight}">TOTAL KESELURUHAN PENERIMA MANFAAT</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalKecil)}</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalBesar)}</td>
+                <td style="${tfCenter}">${formatAngka(d.rekap.totalSemua)}</td>
+                <td style="${tfCenter}"></td>
+              </tr>
+            </tfoot>
+          </table>
+
+          ${layoutBagianBC}
+        </div>
+      `;
+
+      document.getElementById('printable-area').innerHTML = htmlDoc;
+      return htmlDoc;
+    }
+
+    function downloadPDF() {
+      const htmlContent = renderDokumenCetak();
+      const mode = orientasiKertas;
+      const labelMode = mode === 'portrait' ? 'A4 Portrait' : 'A4 Landscape';
+      const btn = document.getElementById('btn-pdf');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i>Membuat PDF ${labelMode}...`;
+
+      const filename = `Rekap_PM_RAB_${hasilKalkulasi.tanggalInput || 'Harian'}_${mode.toUpperCase()}.pdf`;
+      // Lebar kanvas dasar (px) agar proporsional dan tajam saat ditarik ke lebar area cetak A4
+      const baseWidth = mode === 'portrait' ? 680 : 980;
+
+      // Kontainer penampung off-screen bersih (tidak terpengaruh scroll atau lebar viewport)
+      const hostContainer = document.createElement('div');
+      hostContainer.style.position = 'fixed';
+      hostContainer.style.top = '0';
+      hostContainer.style.left = '-10000px';
+      hostContainer.style.width = baseWidth + 'px';
+      hostContainer.style.background = '#ffffff';
+      hostContainer.style.zIndex = '-9999';
+      hostContainer.style.overflow = 'hidden';
+
+      const exportSheet = document.createElement('div');
+      exportSheet.className = 'doc-preview';
+      exportSheet.style.width = baseWidth + 'px';
+      exportSheet.style.background = '#ffffff';
+      exportSheet.style.color = '#000000';
+      exportSheet.style.padding = '8px 10px';
+      exportSheet.style.boxSizing = 'border-box';
+      exportSheet.style.transformOrigin = 'top left';
+      exportSheet.innerHTML = htmlContent;
+
+      hostContainer.appendChild(exportSheet);
+      document.body.appendChild(hostContainer);
+
+      // Hitung skala otomatis agar tinggi dokumen pas dalam 1 halaman A4 tanpa terpotong ke halaman 2
+      // Rasio tinggi/lebar A4 = 297 / 210 = 1.4142; dengan margin 8mm kiri-kanan & atas-bawah, batas aman ~1.30
+      const maxAllowedHeight = Math.round(baseWidth * (mode === 'portrait' ? 1.28 : 0.64));
+      const actualHeight = exportSheet.scrollHeight;
+      let scaleRatio = 1;
+      if (actualHeight > maxAllowedHeight) {
+        scaleRatio = Number((maxAllowedHeight / actualHeight).toFixed(3));
+      }
+
+      exportSheet.style.transform = `scale(${scaleRatio})`;
+      hostContainer.style.height = Math.ceil(actualHeight * scaleRatio) + 'px';
+
+      const opt = {
+        margin: [8, 8, 8, 8], // Margin 8mm di semua sisi A4
+        filename: filename,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          letterRendering: true,
+          backgroundColor: '#ffffff',
+          width: baseWidth,
+          height: Math.ceil(actualHeight * scaleRatio),
+          windowWidth: baseWidth,
+          x: 0,
+          y: 0,
+          scrollX: 0,
+          scrollY: 0
+        },
+        jsPDF: {
+          unit: 'mm',
+          format: 'a4',
+          orientation: mode,
+          compress: true
+        },
+        pagebreak: { mode: ['avoid-all'] }
+      };
+
+      html2pdf().set(opt).from(exportSheet).toPdf().get('pdf').then(pdf => {
+        // Pastikan hanya menyisakan halaman 1 jika ada limpahan tipis akibat pembulatan pixel
+        const totalPages = pdf.internal.getNumberOfPages();
+        for (let p = totalPages; p > 1; p--) {
+          pdf.deletePage(p);
+        }
+        pdf.save(filename);
+      })
+        .then(() => {
+          if (hostContainer.parentNode) document.body.removeChild(hostContainer);
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+          showToast(`PDF ${labelMode} berhasil diunduh rapi 1 halaman!`, 'success');
+        })
+        .catch(err => {
+          if (hostContainer.parentNode) document.body.removeChild(hostContainer);
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+          showToast('Gagal membuat PDF: ' + err.message, 'error');
+        });
+    }
+
+    function downloadExcel() {
+      const htmlContent = renderDokumenCetak();
+      const excelOrient = orientasiKertas === 'portrait' ? 'Portrait' : 'Landscape';
+      const excelTemplate = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="UTF-8">
+          <!--[if gte mso 9]>
+          <xml>
+            <x:ExcelWorkbook>
+              <x:ExcelWorksheets>
+                <x:ExcelWorksheet>
+                  <x:Name>Rekap PM & RAB</x:Name>
+                  <x:WorksheetOptions>
+                    <x:FitToPage/>
+                    <x:Print>
+                      <x:FitWidth>1</x:FitWidth>
+                      <x:FitHeight>0</x:FitHeight>
+                      <x:ValidPrinterInfo/>
+                      <x:PaperSizeIndex>9</x:PaperSizeIndex>
+                    </x:Print>
+                    <x:PageSetup>
+                      <x:Layout x:Orientation="${excelOrient}"/>
+                      <x:PageMargins x:Bottom="0.35" x:Left="0.35" x:Right="0.35" x:Top="0.35"/>
+                    </x:PageSetup>
+                  </x:WorksheetOptions>
+                </x:ExcelWorksheet>
+              </x:ExcelWorksheets>
+            </x:ExcelWorkbook>
+          </xml>
+          <![endif]-->
+          <style>
+            body { font-family: Arial, sans-serif; font-size: 8.5pt; }
+            table.doc-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+            table.doc-table th, table.doc-table td { border: 1px solid #000000; padding: 3px 4px; word-wrap: break-word; }
+          </style>
+        </head>
+        <body>${htmlContent}</body>
+        </html>
+      `;
+
+      const blob = new Blob(['\ufeff', excelTemplate], { type: 'application/vnd.ms-excel' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Rekap_PM_RAB_${hasilKalkulasi.tanggalInput || 'Harian'}_${orientasiKertas.toUpperCase()}.xls`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`File Excel (.xls) A4 ${excelOrient} berhasil diunduh!`, 'success');
+    }
+
+    function downloadWord() {
+      const htmlContent = renderDokumenCetak();
+      const isPortrait = orientasiKertas === 'portrait';
+      const pageSize = isPortrait ? '21.0cm 29.7cm' : '29.7cm 21.0cm';
+      const msoOrient = isPortrait ? 'portrait' : 'landscape';
+      const labelOrient = isPortrait ? 'Portrait' : 'Landscape';
+
+      const wordTemplate = `
+        <html xmlns:o='urn:schemas-microsoft-com:office:office'
+              xmlns:w='urn:schemas-microsoft-com:office:word'
+              xmlns='http://www.w3.org/TR/REC-html40'>
+        <head>
+          <meta charset="utf-8">
+          <title>Rekap PM & RAB Harian</title>
+          <!--[if gte mso 9]>
+          <xml>
+            <w:WordDocument>
+              <w:View>Print</w:View>
+              <w:Zoom>100</w:Zoom>
+              <w:DoNotOptimizeForBrowser/>
+            </w:WordDocument>
+          </xml>
+          <![endif]-->
+          <style>
+            @page Section1 {
+              size: ${pageSize};
+              mso-page-orientation: ${msoOrient};
+              margin: 2.54cm 2.54cm 2.54cm 2.54cm;
+            }
+            div.Section1 { page: Section1; width: 100%; }
+            body { font-family: Arial, sans-serif; font-size: 8pt; margin: 0; padding: 0; }
+            table.doc-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+            table.doc-table th, table.doc-table td { border: 1px solid #000000; padding: 3px 4px; word-wrap: break-word; }
+          </style>
+        </head>
+        <body>
+          <div class="Section1">${htmlContent}</div>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\ufeff', wordTemplate], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Rekap_PM_RAB_${hasilKalkulasi.tanggalInput || 'Harian'}_${orientasiKertas.toUpperCase()}.doc`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`File Word (.doc) A4 ${labelOrient} berhasil diunduh!`, 'success');
+    }
+
+    function simpanKeDatabase() {
+      const btn = document.getElementById('btn-simpan');
+      const ori = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>Menyimpan...';
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(res => {
+            btn.disabled = false;
+            btn.innerHTML = ori;
+            if (res.status === 'success') {
+              showToast(res.message + ' (' + res.id + ')', 'success');
+            } else {
+              showToast(res.message, 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            btn.disabled = false;
+            btn.innerHTML = ori;
+            showToast('Gagal menyimpan ke Google Sheets: ' + err.message, 'error');
+          })
+          .simpanDataKeSheet(hasilKalkulasi);
+      } else {
+        btn.disabled = false;
+        btn.innerHTML = ori;
+        showToast('Mode Pratinjau: Hubungkan ke Google Apps Script untuk menyimpan ke Sheet.', 'info');
+      }
+    }
+
+    function muatRiwayat() {
+      const tbody = document.getElementById('tbody-history');
+      tbody.innerHTML = '<tr><td colspan="7" class="border border-slate-300 p-6 text-center text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Memuat riwayat dari Google Sheets...</td></tr>';
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(list => {
+            cacheRiwayat = list || [];
+            renderTabelRiwayat();
+          })
+          .withFailureHandler(err => {
+            tbody.innerHTML = `<tr><td colspan="7" class="border border-slate-300 p-6 text-center text-rose-600">Gagal memuat data: ${escapeHtml(err.message)}</td></tr>`;
+          })
+          .getRiwayatData();
+      } else {
+        tbody.innerHTML = '<tr><td colspan="7" class="border border-slate-300 p-6 text-center text-slate-500">Riwayat Google Sheet hanya tersedia saat aplikasi dijalankan dari Google Apps Script.</td></tr>';
+      }
+    }
+
+    function renderTabelRiwayat() {
+      const tbody = document.getElementById('tbody-history');
+      const q = (document.getElementById('filter-riwayat').value || '').toLowerCase().trim();
+
+      const filtered = cacheRiwayat
+        .map((row, originalIdx) => ({ row, originalIdx }))
+        .filter(({ row }) => {
+          if (!q) return true;
+          return [row.id, row.tglInput, row.tanggalPelaksanaan, row.namaSppg]
+            .some(v => String(v || '').toLowerCase().includes(q));
+        });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="border border-slate-300 p-6 text-center text-slate-500">Tidak ada data riwayat yang ditemukan.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(({ row, originalIdx }) => `
+        <tr class="hover:bg-slate-50">
+          <td class="border border-slate-300 p-2.5 font-mono text-xs font-semibold text-blue-700">${escapeHtml(row.id)}</td>
+          <td class="border border-slate-300 p-2.5 text-xs">${escapeHtml(row.tglInput)}</td>
+          <td class="border border-slate-300 p-2.5 font-medium">${escapeHtml(row.tanggalPelaksanaan)}</td>
+          <td class="border border-slate-300 p-2.5">${escapeHtml(row.namaSppg)}</td>
+          <td class="border border-slate-300 p-2.5 text-right font-semibold">${formatAngka(row.totalPm)}</td>
+          <td class="border border-slate-300 p-2.5 text-right font-bold text-emerald-700">${formatRupiah(row.totalRab)}</td>
+          <td class="border border-slate-300 p-2.5 text-center">
+            <div class="inline-flex items-center gap-1.5">
+              <button type="button" onclick="muatKeForm(${originalIdx})" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold transition">
+                <i class="fa-solid fa-folder-open mr-1"></i>Muat
+              </button>
+              <button type="button" onclick="bukaModalHapus('${escapeAttr(row.id)}')" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-xs font-semibold transition" title="Hapus Riwayat">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function bukaModalHapus(idLaporan) {
+      const modal = document.getElementById('modal-hapus');
+      document.getElementById('modal-hapus-teks').textContent = `Apakah Anda yakin ingin menghapus laporan "${idLaporan}" secara permanen dari Google Sheets?`;
+      const btnConfirm = document.getElementById('btn-konfirmasi-hapus');
+      btnConfirm.onclick = function() {
+        tutupModalHapus();
+        eksekusiHapusRiwayat(idLaporan);
+      };
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function tutupModalHapus() {
+      const modal = document.getElementById('modal-hapus');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function eksekusiHapusRiwayat(idLaporan) {
+      showToast('Menghapus riwayat ' + idLaporan + '...', 'info');
+      google.script.run
+        .withSuccessHandler(res => {
+          if (res.status === 'success') {
+            showToast(res.message, 'success');
+            muatRiwayat();
+          } else {
+            showToast(res.message, 'error');
+          }
+        })
+        .withFailureHandler(err => {
+          showToast('Gagal menghapus: ' + err.message, 'error');
+        })
+        .hapusRiwayatById(idLaporan);
+    }
+
+    function muatKeForm(index) {
+      const item = cacheRiwayat[index];
+      if (!item || !item.rawData) return;
+      const d = item.rawData;
+
+      document.getElementById('judulLaporan').value = d.judulLaporan || '';
+      document.getElementById('tanggalInput').value = d.tanggalInput || '';
+      document.getElementById('tanggalTeks').value = d.tanggalTeks || '';
+      document.getElementById('namaSppg').value = d.namaSppg || '';
+      document.getElementById('alamatSppg').value = d.alamatSppg || '';
+      document.getElementById('kontakSppg').value = d.kontakSppg || 'Email: sppgkualu2@gmail.com || Kode Pos : 28468';
+      document.getElementById('namaKepalaSppg').value = d.namaKepalaSppg || '';
+      document.getElementById('kotaTtd').value = d.kotaTtd || '';
+      document.getElementById('hargaKecil').value = d.rab ? d.rab.hargaKecil : 8000;
+      document.getElementById('hargaBesar').value = d.rab ? d.rab.hargaBesar : 10000;
+
+      if (d.ttdBase64) {
+        ttdBase64 = d.ttdBase64;
+        document.getElementById('ttd-preview-img').src = ttdBase64;
+        document.getElementById('ttd-preview-wrap').classList.remove('hidden');
+        document.getElementById('ttd-preview-wrap').classList.add('flex');
+      } else {
+        hapusTtd();
+      }
+
+      daftarSekolah = d.daftarSekolah || [];
+      renderTabelSekolah();
+      hitungOtomatis();
+      switchTab('form');
+      showToast('Data laporan ' + item.id + ' berhasil dimuat!', 'success');
+    }
+
+    function formatAngka(num) {
+      return new Intl.NumberFormat('id-ID').format(num || 0);
+    }
+
+    function formatRupiah(num) {
+      return 'Rp ' + new Intl.NumberFormat('id-ID').format(num || 0);
+    }
+
+    function terbilang(nilai) {
+      nilai = Math.floor(Math.abs(nilai));
+      const huruf = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+      let temp = '';
+      if (nilai === 0) return 'Nol';
+      if (nilai < 12) {
+        temp = ' ' + huruf[nilai];
+      } else if (nilai < 20) {
+        temp = terbilang(nilai - 10) + ' Belas';
+      } else if (nilai < 100) {
+        temp = terbilang(Math.floor(nilai / 10)) + ' Puluh ' + terbilang(nilai % 10);
+      } else if (nilai < 200) {
+        temp = ' Seratus ' + terbilang(nilai - 100);
+      } else if (nilai < 1000) {
+        temp = terbilang(Math.floor(nilai / 100)) + ' Ratus ' + terbilang(nilai % 100);
+      } else if (nilai < 2000) {
+        temp = ' Seribu ' + terbilang(nilai - 1000);
+      } else if (nilai < 1000000) {
+        temp = terbilang(Math.floor(nilai / 1000)) + ' Ribu ' + terbilang(nilai % 1000);
+      } else if (nilai < 1000000000) {
+        temp = terbilang(Math.floor(nilai / 1000000)) + ' Juta ' + terbilang(nilai % 1000000);
+      } else if (nilai < 1000000000000) {
+        temp = terbilang(Math.floor(nilai / 1000000000)) + ' Miliar ' + terbilang(nilai % 1000000000);
+      }
+      return temp.replace(/\s+Nol$/, '').replace(/\s+/g, ' ').trim();
+    }
+  </script>
+</body>
+</html>
